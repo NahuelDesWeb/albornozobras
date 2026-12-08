@@ -5,22 +5,23 @@ Tiene la identidad de AlbornozObras: martillo naranja, azul marino `#0B213F`, na
 
 ## Archivos finales
 
-| Archivo | Uso |
-|---|---|
-| `albornozobras-resena-google-1080x1920.mp4` | Reels, TikTok, Historias y YouTube Shorts (Full HD) |
-| `albornozobras-resena-google-whatsapp.mp4` | Versión más liviana (720×1280) para mandar por WhatsApp |
-| `portada.jpg` | Imagen de portada |
+| Archivo | Uso | Peso |
+|---|---|---|
+| `albornozobras-resena-google-1080x1920.mp4` | Reels, TikTok, Historias, YouTube Shorts (Full HD) | ~11 MB |
+| `albornozobras-resena-google-whatsapp.mp4` | WhatsApp: chat y Estados (720×1280, más liviano) | ~4 MB |
+| `portada.jpg` | Portada del Reel | ~0,5 MB |
+| `textos-para-publicar.md` | Mensajes de WhatsApp, recordatorio, respuestas en Google y caption para redes | — |
 
 ## Guion
 
-1. **Intro**: martillo + «Contanos cómo te fue con *tu obra*», «Te lleva un par de minutos».
-2. «Tu experiencia le sirve a quien está por renovar *su baño o cocina*», con reseñas de Palermo, Belgrano y Villa Urquiza.
-3. **Paso 01. Tocá el enlace**: mensaje de AlbornozObras con el link `g.page/r/…/review`.
-4. **Paso 02. Elegí las estrellas**: se completan las 5 estrellas.
-5. **Paso 03. Contá tu experiencia con tus palabras**: tres ideas para escribir (Qué hicimos · Cómo te fue · En qué barrio) y una reseña de ejemplo tipeada.
-6. **Paso 04. Si querés, sumá fotos**: en la galería aparecen fotos reales de obras del sitio.
-7. **Paso 05. Tocá «Publicar»**: confeti y «¡Reseña publicada!».
-8. **Cierre**: logo, «Gracias por *tu tiempo*», «Reformas de baños y cocinas · CABA · +23 años» y `albornozobras.com.ar`.
+1. **Intro**: martillo + «Gracias por elegirnos» + «Contanos cómo te fue con *tu obra*», «Son 2 minutos desde tu celular».
+2. «Tu experiencia le sirve al vecino que está por renovar *su baño o cocina*», con reseñas de Villa del Parque, Devoto y Villa Urquiza.
+3. **Paso 01 · Tocá el enlace**: mensaje de AlbornozObras con el link `g.page/r/…/review`.
+4. **Paso 02 · Elegí las estrellas**: «Las que te parezcan» (no pide 5 estrellas: cumple las reglas de Google).
+5. **Paso 03 · Contá tu experiencia con tus palabras**: tres ideas (Qué hicimos · Cómo te fue · En qué barrio) y una reseña de ejemplo tipeada.
+6. **Paso 04 · Si querés, sumá fotos**: «Con una o dos de cómo quedó, alcanza». La galería muestra fotos reales de obras del sitio.
+7. **Paso 05 · Tocá «Publicar»**: «¡Y listo! Ya ayudaste a un vecino», con confeti.
+8. **Cierre**: logo, «+23 años haciendo obras en CABA», «Gracias por *tu tiempo*», «Tu baño o cocina, sin los problemas de la obra», «Villa del Parque · CABA» y `albornozobras.com.ar`.
 
 El audio es original: la música y los efectos se sintetizan con `audio.py`, así que no usa pistas con derechos de autor.
 
