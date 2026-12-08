@@ -1,44 +1,28 @@
-"""Genera la banda sonora original del video (musica + efectos sincronizados).
+"""Genera la banda sonora del video (musica + efectos sincronizados).
 
-Uso: python3 audio.py <events.json> <salida.wav>
-Todo se sintetiza aca (sin samples de terceros): pad, pulsos, bajo, bateria suave
-y efectos (toques, estrellas, tipeo, golpe de martillo, campanita de exito).
+Uso: python3 audio.py <events.json> <salida.wav> [duracion_seg]
+
+- Efectos: grabaciones reales con licencia CC0 (dominio publico) guardadas en
+  assets/sfx/ (martillo, teclas, roces de aire, papel, campanita de metal).
+  Fuentes en assets/sfx/FUENTES.md.
+- Musica: guitarra criolla punteada (modelo fisico de cuerda pulsada,
+  Karplus-Strong) con resonancia de caja y sala. Sin pads ni bateria electronica.
 """
 import json
+import os
 import sys
 
 import numpy as np
-from scipy.signal import butter, sosfilt, fftconvolve
 from scipy.io import wavfile
+from scipy.signal import butter, fftconvolve, lfilter, resample_poly, sosfilt
 
 SR = 48000
-DUR = 40.0
-N = int(SR * DUR)
-rng = np.random.default_rng(7)
-
-BPM = 100
-BEAT = 60 / BPM          # 0.6 s
-BAR = BEAT * 4           # 2.4 s
-BEAT_IN = 7.2            # entra el pulso (barra 3)
-BEAT_OUT = 33.6          # sale el pulso (barra 14)
+HERE = os.path.dirname(os.path.abspath(__file__))
+SFX_DIR = os.path.join(HERE, 'assets', 'sfx')
+rng = np.random.default_rng(11)
 
 
-def mtof(m):
-    return 440.0 * 2 ** ((m - 69) / 12)
-
-
-def env_adsr(n, a, d, s, r, sr=SR):
-    a_n, d_n, r_n = int(a * sr), int(d * sr), int(r * sr)
-    s_n = max(0, n - a_n - d_n - r_n)
-    e = np.concatenate([
-        np.linspace(0, 1, max(a_n, 1)),
-        np.linspace(1, s, max(d_n, 1)),
-        np.full(s_n, s),
-        np.linspace(s, 0, max(r_n, 1)),
-    ])
-    return e[:n] if len(e) >= n else np.pad(e, (0, n - len(e)))
-
-
+# ---------------------------------------------------------------- utilidades
 def lp(x, fc, order=2):
     return sosfilt(butter(order, fc, 'low', fs=SR, output='sos'), x)
 
@@ -47,270 +31,306 @@ def hp(x, fc, order=2):
     return sosfilt(butter(order, fc, 'high', fs=SR, output='sos'), x)
 
 
-def bp(x, lo, hi, order=2):
-    return sosfilt(butter(order, [lo, hi], 'band', fs=SR, output='sos'), x)
+def peak(x, f, q=2.0, g=0.6):
+    """Realce suave alrededor de f (banda + mezcla)."""
+    bw = f / q
+    return x + g * sosfilt(butter(2, [f - bw / 2, f + bw / 2], 'band', fs=SR, output='sos'), x)
 
 
 def add(buf, sig, t, pan=0.0, gain=1.0):
-    """Suma una senal mono en buf estereo en el tiempo t con paneo (-1..1)."""
-    i = int(t * SR)
+    i = int(round(t * SR))
     if i >= buf.shape[1] or i + len(sig) <= 0:
         return
     if i < 0:
-        sig = sig[-i:]
-        i = 0
+        sig, i = sig[-i:], 0
     j = min(buf.shape[1], i + len(sig))
     s = sig[: j - i] * gain
-    l = np.cos((pan + 1) * np.pi / 4)
-    r = np.sin((pan + 1) * np.pi / 4)
-    buf[0, i:j] += s * l * 1.4142
-    buf[1, i:j] += s * r * 1.4142
+    buf[0, i:j] += s * np.cos((pan + 1) * np.pi / 4) * 1.4142
+    buf[1, i:j] += s * np.sin((pan + 1) * np.pi / 4) * 1.4142
 
 
-def tt(d):
-    return np.arange(int(d * SR)) / SR
+def room_ir(d, tau, pre=0.01, seed=0):
+    r = np.random.default_rng(seed)
+    t = np.arange(int(d * SR)) / SR
+    ir = r.standard_normal((2, len(t))) * np.exp(-t / tau)
+    ir[:, : int(pre * SR)] = 0
+    ir = np.stack([lp(ir[c], 5000) for c in range(2)])
+    return ir / np.sqrt((ir ** 2).sum(axis=1, keepdims=True))
 
 
-# ---------------------------------------------------------------- musica
-CHORDS = {
-    'D':  (38, [54, 57, 61, 64]),
-    'Bm': (35, [54, 57, 59, 62]),
-    'G':  (31, [54, 55, 59, 62]),
-    'A':  (33, [52, 57, 59, 61]),
-    'Df': (38, [50, 54, 57, 61, 64]),
+def reverb(st, ir):
+    return np.stack([fftconvolve(st[c], ir[c])[: st.shape[1]] for c in range(2)])
+
+
+# ---------------------------------------------------------------- samples
+_cache = {}
+
+
+def S(name):
+    if name not in _cache:
+        sr, x = wavfile.read(os.path.join(SFX_DIR, name + '.wav'))
+        x = x.astype(np.float64) / 32768.0
+        if x.ndim > 1:
+            x = x.mean(axis=1)
+        x = x - x.mean()
+        _cache[name] = x / (np.abs(x).max() + 1e-9)
+    return _cache[name]
+
+
+def onset(x, thr=0.25):
+    return int(np.argmax(np.abs(x) > thr * np.abs(x).max()))
+
+
+def cut(x, start, d, fade=0.012):
+    """Recorte desde el ataque, con fundido corto al final."""
+    y = x[start: start + int(d * SR)].copy()
+    nf = min(len(y), int(fade * SR))
+    y[-nf:] *= np.linspace(1, 0, nf)
+    return y
+
+
+def from_onset(x, d, pre=0.002, thr=0.25):
+    i = max(0, onset(x, thr) - int(pre * SR))
+    return cut(x, i, d)
+
+
+def pitch(x, ratio):
+    """Cambia la altura (y duracion) por remuestreo: ratio>1 = mas agudo."""
+    up, down = 1000, int(round(1000 * ratio))
+    return resample_poly(x, up, down)
+
+
+KEYS = ['tecla-0%d' % i for i in range(1, 9)]
+
+
+def soft_tap(gain_hf=0.0):
+    """Toque de dedo sobre el vidrio: solo el ataque de una tecla real, apagado."""
+    x = from_onset(S(KEYS[rng.integers(len(KEYS))]), 0.05)
+    x = lp(x, 2600 + gain_hf)
+    return x / (np.abs(x).max() + 1e-9)
+
+
+def phone_key(space=False):
+    """Tecla del teclado del celular: ataque corto de una tecla real, sin el rebote."""
+    name = 'tecla-espacio' if space else KEYS[rng.integers(len(KEYS))]
+    x = from_onset(S(name), 0.045 if not space else 0.06)
+    x = lp(hp(x, 900 if not space else 400), 8000)
+    x = pitch(x, rng.uniform(1.0, 1.12) if not space else 0.9)
+    return x / (np.abs(x).max() + 1e-9)
+
+
+def air(d, rate=1.0, start=None):
+    """Tramo de un soplido de aire real, con envolvente de pasada."""
+    a = S('aire')
+    if start is None:
+        start = rng.uniform(0.2, len(a) / SR - d * rate - 0.1)
+    x = a[int(start * SR): int((start + d * rate) * SR)]
+    if rate != 1.0:
+        x = pitch(x, rate)
+    n = len(x)
+    t = np.linspace(0, 1, n)
+    env = np.where(t < 0.55, (t / 0.55) ** 2, ((1 - t) / 0.45) ** 1.4)
+    return hp(x * env, 150)
+
+
+def swish(k=None):
+    name = 'roce-%d' % (k if k else [3, 4, 7, 9][rng.integers(4)])
+    return from_onset(S(name), 0.2, pre=0.03)
+
+
+def hammer():
+    m = from_onset(S('martillo-metal'), 0.5, pre=0.001)
+    w = from_onset(S('martillo-madera'), 0.31, pre=0.001)
+    n = max(len(m), len(w))
+    x = np.zeros(n)
+    x[: len(m)] += 0.85 * m
+    x[: len(w)] += 0.7 * w
+    return x / np.abs(x).max()
+
+
+def bell(name, d, ratio=1.0):
+    """Campanita de metal real, entibiada (sin el brillo extremo de la grabacion)."""
+    x = from_onset(S(name), d, pre=0.001)
+    if ratio != 1.0:
+        x = pitch(x, ratio)
+    return lp(x, 6500, 2)
+
+
+def paper(i=1, d=0.25):
+    return from_onset(S('papel-%d' % i), d, pre=0.02, thr=0.15)
+
+
+# ---------------------------------------------------------------- guitarra
+SR4 = SR * 4  # se sintetiza a 192 kHz para afinar bien y se baja a 48 kHz
+
+
+def mtof(m):
+    return 440.0 * 2 ** ((m - 69) / 12)
+
+
+def ks_note(m, d, bright=0.5, decay=0.996, pos=0.18, vel=1.0):
+    """Cuerda pulsada (Karplus-Strong extendido)."""
+    f = mtof(m)
+    L = int(round(SR4 / f))
+    n = int(d * SR4)
+    exc = rng.uniform(-1, 1, L)
+    # dedo (no una) => excitacion mas blanda
+    fc = 1500 + 4500 * bright * vel
+    exc = sosfilt(butter(1, fc, 'low', fs=SR4, output='sos'), exc)
+    # posicion de pulsado: filtro peine
+    p = max(1, int(pos * L))
+    exc = exc - np.concatenate([np.zeros(p), exc[:-p]])
+    x = np.zeros(n)
+    x[:L] = exc
+    # perdida por ciclo que depende del tono (graves suenan mas)
+    g = decay ** (440.0 / f) ** 0.25 if f < 440 else decay
+    g = min(g, 0.9995)
+    # promedio de 8 muestras a 192 kHz = mismo filtro de lazo que el clasico a 48 kHz
+    Ld = max(8, int(round(SR4 / f - 3.5)))
+    a = np.zeros(Ld + 8)
+    a[0] = 1.0
+    a[Ld:Ld + 8] = -g / 8
+    y = lfilter([1.0], a, x)
+    y = resample_poly(y, 1, 4)
+    e = np.ones(len(y))
+    r = int(0.08 * SR)
+    e[-r:] = np.linspace(1, 0, r)
+    return y * e * vel
+
+
+def body(x):
+    """Resonancias de caja de guitarra + recorte de agudos."""
+    y = peak(x, 105, 3, 0.9)
+    y = peak(y, 210, 3, 0.5)
+    y = peak(y, 420, 2, 0.25)
+    y = lp(y, 5200)
+    return hp(y, 70)
+
+
+CH = {  # acordes en posicion abierta (MIDI): bajo, bajo alterno, agudos
+    'D':  (50, 57, [62, 66, 69]),
+    'Bm': (47, 54, [59, 62, 66]),
+    'G':  (43, 50, [59, 62, 67]),
+    'A':  (45, 52, [57, 61, 64]),
 }
-PROG = ['D', 'Bm', 'G', 'A'] * 4 + ['Df']   # 17 barras
+PROG = ['D', 'Bm', 'G', 'A']
 
 
-def pad_voice(f, d):
-    t = tt(d)
-    x = np.zeros_like(t)
-    for det in (-0.0025, 0.0025):
-        ph = rng.random() * 6.28
-        for h in range(1, 8):
-            x += np.sin(2 * np.pi * f * (1 + det) * h * t + ph * h) / (h ** 1.6)
-    return x
-
-
-def pluck(f, d=0.9, bright=0.35):
-    t = tt(d)
-    e = np.exp(-t / 0.28) * np.minimum(1, t / 0.004)
-    x = np.sin(2 * np.pi * f * t) + bright * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t / 0.12) \
-        + 0.12 * np.sin(2 * np.pi * 3.01 * f * t) * np.exp(-t / 0.07)
-    return x * e
-
-
-def build_music():
-    pad = np.zeros((2, N))
-    plk = np.zeros((2, N))
-    bass = np.zeros((2, N))
-    drums = np.zeros((2, N))
-
-    for b, name in enumerate(PROG):
-        t0 = b * BAR
-        if t0 >= DUR:
+def build_music(dur, intro_end, outro_at):
+    bpm = 92
+    beat = 60 / bpm
+    bar = beat * 4
+    gtr = np.zeros((2, int(dur * SR)))
+    nbars = int(np.ceil(outro_at / bar))
+    for b in range(nbars):
+        t0 = 0.15 + b * bar
+        if t0 >= outro_at:
             break
-        root, notes = CHORDS[name]
-        last = name == 'Df'
-        d = (DUR - t0 + 0.2) if last else BAR + 0.7
-        # pad
-        for k, m in enumerate(notes):
-            v = pad_voice(mtof(m), d)
-            e = env_adsr(len(v), 0.45, 0.6, 0.8, 0.9 if not last else 2.5)
-            add(pad, v * e, t0, pan=(-0.5 + k / max(1, len(notes) - 1)) * 0.8, gain=0.055)
-        # arpegio (pulsos)
-        tones = sorted(notes)[-4:]
-        pattern = [0, 2, 1, 3, 2, 1, 3, 2]
-        if t0 < BEAT_IN:
-            steps = [(i * BEAT, tones[pattern[i * 2] % 4] + 12) for i in range(4)]
-        elif last:
-            steps = [(i * BEAT / 2, tones[min(i, 3)] + 12) for i in range(4)]
+        bass1, bass2, hi = CH[PROG[b % 4]]
+        sparse = t0 < intro_end  # al principio: solo notas largas, deja leer
+        if sparse:
+            pat = [(0, bass1, 1.0), (1.0, hi[0], 0.55), (2.0, hi[1], 0.5), (3.0, hi[2], 0.45)]
         else:
-            steps = [(i * BEAT / 2, tones[pattern[i] % 4] + 12) for i in range(8)]
-        for k, (dt, m) in enumerate(steps):
-            vel = 1.0 if k % 2 == 0 else 0.72
-            add(plk, pluck(mtof(m), 1.0 if not last else 2.2), t0 + dt,
-                pan=0.35 * np.sin(k * 1.7 + b), gain=0.075 * vel)
-        # bajo
-        if BEAT_IN <= t0 < BEAT_OUT + BAR or last:
-            for dt, dur in ([(0, 0.95), (BEAT * 1.5, 0.5), (BEAT * 2.5, 0.8)] if not last else [(0, 3.0)]):
-                tb = tt(dur)
-                f = mtof(root + 12)
-                x = (np.sin(2 * np.pi * f * tb) + 0.25 * np.sin(2 * np.pi * 2 * f * tb)) \
-                    * np.exp(-tb / (0.5 if not last else 1.2)) * np.minimum(1, tb / 0.01)
-                add(bass, x, t0 + dt, gain=0.16)
-
-    # bateria suave
-    nb = int((BEAT_OUT - BEAT_IN) / BEAT)
-    for i in range(nb):
-        t0 = BEAT_IN + i * BEAT
-        if i % 2 == 0:  # bombo
-            tk = tt(0.35)
-            f = 45 + 95 * np.exp(-tk / 0.035)
-            ph = 2 * np.pi * np.cumsum(f) / SR
-            k = np.sin(ph) * np.exp(-tk / 0.13)
-            add(drums, k, t0, gain=0.42)
-        else:  # aro / palmas suave
-            tn = tt(0.16)
-            nz = bp(rng.standard_normal(len(tn)), 1200, 5200) * np.exp(-tn / 0.035)
-            add(drums, nz, t0, pan=0.05, gain=0.11)
-        for s in range(4):  # shaker 16avos
-            ts = t0 + s * BEAT / 4
-            tn = tt(0.06)
-            nz = hp(rng.standard_normal(len(tn)), 7000) * np.exp(-tn / 0.014)
-            acc = [0.55, 0.25, 0.4, 0.25][s]
-            add(drums, nz, ts, pan=0.3, gain=0.07 * acc)
-
-    # reverb simple para pad y pulsos
-    irt = tt(1.6)
-    ir = rng.standard_normal((2, len(irt))) * np.exp(-irt / 0.45)
-    ir[:, :int(0.012 * SR)] = 0
-    ir /= np.sqrt((ir ** 2).sum(axis=1, keepdims=True))
-    wet = np.stack([fftconvolve(plk[c] + 0.5 * pad[c], ir[c])[:N] for c in range(2)])
-
-    pad = np.stack([lp(pad[c], 2600) for c in range(2)])
-    music = pad + plk + bass + drums + 0.22 * wet
-    # fundido de entrada y salida
-    fade = np.ones(N)
-    fi = int(0.35 * SR)
+            # punteo tipo "travis" en corcheas
+            pat = [(0, bass1, 1.0), (0.5, hi[2], 0.55), (1.0, hi[0], 0.5), (1.5, hi[1], 0.5),
+                   (2.0, bass2, 0.85), (2.5, hi[2], 0.5), (3.0, hi[0], 0.45), (3.5, hi[1], 0.5)]
+        for k, (bt, m, v) in enumerate(pat):
+            hum = rng.normal(0, 0.008)  # pequeno desfase humano
+            vel = v * rng.uniform(0.9, 1.05)
+            d = 2.2 if m < 52 else 1.6
+            x = ks_note(m, d, bright=0.45 if m >= 55 else 0.3, vel=vel)
+            pan = -0.25 if m < 52 else 0.15 + 0.1 * np.sin(k)
+            add(gtr, x, t0 + bt * beat + hum, pan=pan, gain=0.32)
+    # acorde final rasgueado suave con el dedo (D)
+    te = outro_at + 0.05
+    for k, m in enumerate([50, 57, 62, 66, 69, 74]):
+        add(gtr, ks_note(m, 4.5, bright=0.4, decay=0.9975, vel=0.8), te + k * 0.028, pan=-0.3 + 0.12 * k, gain=0.3)
+    gtr = np.stack([body(gtr[c]) for c in range(2)])
+    gtr = gtr + 0.28 * reverb(gtr, room_ir(1.8, 0.45, 0.018, seed=3))
+    # fundidos
+    n = gtr.shape[1]
+    fade = np.ones(n)
+    fi = int(0.25 * SR)
     fade[:fi] = np.linspace(0, 1, fi)
-    fo0 = int(37.6 * SR)
-    fade[fo0:] = np.linspace(1, 0, N - fo0) ** 1.6
-    return music * fade
+    fo0 = int((dur - 1.6) * SR)
+    fade[fo0:] = np.linspace(1, 0, n - fo0) ** 1.5
+    return gtr * fade
 
 
 # ---------------------------------------------------------------- efectos
-def s_click(gain=1.0, tone=2200):
-    t = tt(0.05)
-    nz = hp(rng.standard_normal(len(t)), 2500) * np.exp(-t / 0.004)
-    sn = np.sin(2 * np.pi * tone * t) * np.exp(-t / 0.012)
-    return (0.6 * nz + 0.5 * sn) * gain
-
-
-def s_blip(f0, f1, d=0.12, tau=0.05):
-    t = tt(d)
-    f = f1 + (f0 - f1) * np.exp(-t / 0.02)
-    ph = 2 * np.pi * np.cumsum(f) / SR
-    return np.sin(ph) * np.exp(-t / tau) * np.minimum(1, t / 0.002)
-
-
-def s_bell(f, d=1.2, tau=0.45):
-    t = tt(d)
-    x = np.sin(2 * np.pi * f * t) * np.exp(-t / tau) \
-        + 0.35 * np.sin(2 * np.pi * f * 2.0 * t) * np.exp(-t / (tau * 0.5)) \
-        + 0.18 * np.sin(2 * np.pi * f * 2.76 * t) * np.exp(-t / (tau * 0.3))
-    return x * np.minimum(1, t / 0.002)
-
-
-def s_whoosh(d=0.6, lo=300, hi=3500, peak=0.55):
-    n = int(d * SR)
-    nz = rng.standard_normal(n)
-    out = np.zeros(n)
-    seg = 512
-    for i in range(0, n, seg):
-        k = i / n
-        fc = lo * (hi / lo) ** (np.sin(np.pi * min(1, k * 1.05)) * 0.999)
-        chunk = nz[max(0, i - 2048): i + seg]
-        y = bp(chunk, fc * 0.6, min(fc * 1.6, SR / 2 - 100))
-        out[i:i + seg] = y[-len(out[i:i + seg]):]
-    t = np.arange(n) / n
-    e = np.where(t < peak, (t / peak) ** 2, ((1 - t) / (1 - peak)) ** 1.5)
-    return out * e
-
-
-def s_hammer(big=False):
-    t = tt(1.6)
-    x = np.zeros_like(t)
-    parts = [(523, 0.9, 0.35), (1336, 0.55, 0.22), (2211, 0.4, 0.14), (3104, 0.3, 0.09), (4520, 0.2, 0.05)]
-    for f, a, tau in parts:
-        x += a * np.sin(2 * np.pi * f * t + rng.random()) * np.exp(-t / (tau * (1.4 if big else 1)))
-    thump = np.sin(2 * np.pi * (70 + 60 * np.exp(-t / 0.03)) * t) * np.exp(-t / 0.09)
-    nz = hp(rng.standard_normal(len(t)), 1500) * np.exp(-t / 0.008)
-    return 0.55 * x * np.minimum(1, t / 0.0008) + 0.9 * thump + 0.5 * nz
-
-
-def s_key(space=False):
-    t = tt(0.04)
-    nz = bp(rng.standard_normal(len(t)), 1800 if not space else 900, 6000 if not space else 3000) * np.exp(-t / 0.006)
-    tick = np.sin(2 * np.pi * (rng.uniform(1700, 2300) if not space else 900) * t) * np.exp(-t / 0.008)
-    return 0.7 * nz + 0.35 * tick
-
-
-def build_sfx(events):
-    sfx = np.zeros((2, N))
-    D6 = 86
-    star_notes = [D6, D6 + 2, D6 + 4, D6 + 7, D6 + 9]
+def build_sfx(events, dur):
+    sfx = np.zeros((2, int(dur * SR)))
+    star_i = 0
     for ev in events:
         t, ty = ev['t'], ev['type']
         if ty in ('hammer', 'hammerEnd'):
-            add(sfx, s_hammer(ty == 'hammerEnd'), t - 0.005, gain=0.33 if ty == 'hammer' else 0.38)
+            add(sfx, hammer(), t - 0.004, gain=0.55 if ty == 'hammer' else 0.6)
         elif ty == 'pop':
-            add(sfx, s_blip(1100, 620, 0.14, 0.045), t, gain=0.22)
+            add(sfx, soft_tap(), t, gain=0.22)
         elif ty == 'whoosh':
-            add(sfx, s_whoosh(0.55, 250, 2800), t - 0.25, gain=0.20)
+            add(sfx, air(0.6, 1.0), t - 0.3, gain=0.5)
         elif ty == 'whooshBig':
-            w = s_whoosh(0.95, 180, 4200, 0.6)
-            add(sfx, w, t - 0.25, pan=-0.3, gain=0.26)
-            add(sfx, s_whoosh(0.95, 200, 3800, 0.62), t - 0.23, pan=0.3, gain=0.26)
+            add(sfx, air(0.95, 1.0), t - 0.35, pan=-0.2, gain=0.55)
+            add(sfx, swish(9), t + 0.2, pan=0.2, gain=0.12)
         elif ty == 'whooshOut':
-            add(sfx, s_whoosh(0.9, 3500, 250, 0.7), t, gain=0.22)
+            add(sfx, air(0.9, 0.85), t, gain=0.5)
         elif ty == 'swish':
-            add(sfx, s_whoosh(0.3, 600, 4500, 0.45), t - 0.08, pan=rng.uniform(-.4, .4), gain=0.10)
+            add(sfx, swish(), t - 0.06, pan=rng.uniform(-.35, .35), gain=0.09)
         elif ty == 'swipe':
-            add(sfx, s_whoosh(0.4, 500, 3000, 0.4), t, gain=0.12)
+            add(sfx, paper(3, 0.4), t - 0.05, gain=0.22)
         elif ty == 'msg':
-            add(sfx, s_bell(mtof(88), 0.8, 0.18), t, gain=0.13)
-            add(sfx, s_bell(mtof(95), 0.9, 0.22), t + 0.09, gain=0.12)
+            add(sfx, bell('ping-suave', 0.6, 0.85), t, gain=0.2)
+            add(sfx, from_onset(S('toque-madera'), 0.25, pre=0.001), t, gain=0.12)
         elif ty == 'step':
-            add(sfx, s_blip(1500, 1250, 0.08, 0.025), t, gain=0.10)
+            add(sfx, paper(2, 0.18), t, gain=0.18)
         elif ty == 'tap':
-            add(sfx, s_click(1.0), t, gain=0.28)
+            add(sfx, soft_tap(), t, gain=0.3)
         elif ty == 'star':
-            i = ev.get('i', 0)
-            add(sfx, s_bell(mtof(star_notes[i]), 0.6, 0.16), t, pan=-0.4 + 0.2 * i, gain=0.14)
+            i = ev.get('i', star_i)
+            star_i += 1
+            x = pitch(soft_tap(1200), 1.0 + 0.06 * i)
+            add(sfx, x, t, pan=-0.3 + 0.15 * i, gain=0.26)
         elif ty == 'chipIn':
-            add(sfx, s_blip(900, 760, 0.07, 0.02), t, gain=0.07)
+            add(sfx, soft_tap(), t, gain=0.12)
         elif ty in ('key', 'keySpace'):
-            add(sfx, s_key(ty == 'keySpace'), t, pan=rng.uniform(-.15, .15), gain=rng.uniform(0.13, 0.19))
+            add(sfx, phone_key(ty == 'keySpace'), t, pan=rng.uniform(-.12, .12), gain=rng.uniform(0.10, 0.14))
         elif ty == 'check':
-            add(sfx, s_bell(mtof(93), 0.5, 0.12), t, gain=0.10)
-            add(sfx, s_bell(mtof(98), 0.6, 0.15), t + 0.06, gain=0.09)
-        elif ty in ('kbUp', 'kbDown', 'sheet', 'sheetDown'):
-            add(sfx, s_whoosh(0.32, 400, 2200, 0.4), t, gain=0.07)
+            add(sfx, bell('ping-suave', 0.5, 0.95), t, gain=0.09)
+        elif ty in ('kbUp', 'sheet'):
+            add(sfx, paper(1, 0.22), t, gain=0.16)
+        elif ty in ('kbDown', 'sheetDown'):
+            add(sfx, paper(2, 0.2), t, gain=0.14)
         elif ty == 'select':
-            add(sfx, s_blip(1300, 900, 0.1, 0.03), t, gain=0.15)
+            add(sfx, soft_tap(800), t, gain=0.26)
         elif ty == 'success':
-            for k, m in enumerate([74, 78, 81, 86]):
-                add(sfx, s_bell(mtof(m + 12), 1.6, 0.5), t + 0.25 + k * 0.075, pan=-0.3 + 0.2 * k, gain=0.13)
-            for k in range(14):  # brillos del confeti
-                add(sfx, s_bell(rng.uniform(3500, 7000), 0.25, 0.05), t + 0.3 + rng.uniform(0, 1.4),
-                    pan=rng.uniform(-.8, .8), gain=0.025)
-    # un poco de reverb a los efectos
-    irt = tt(0.9)
-    ir = rng.standard_normal((2, len(irt))) * np.exp(-irt / 0.2)
-    ir /= np.sqrt((ir ** 2).sum(axis=1, keepdims=True))
-    wet = np.stack([fftconvolve(sfx[c], ir[c])[:N] for c in range(2)])
-    return sfx + 0.12 * wet
+            add(sfx, bell('ping-metal', 1.6, 0.7), t + 0.22, pan=-0.1, gain=0.3)
+            add(sfx, bell('ping-metal', 1.6, 0.88), t + 0.38, pan=0.15, gain=0.22)
+    return sfx + 0.14 * reverb(sfx, room_ir(0.9, 0.18, 0.008, seed=5))
 
 
 def main():
     events = json.load(open(sys.argv[1]))
     out = sys.argv[2]
-    music = build_music()
-    sfx = build_sfx(events)
-    # la musica baja un poco mientras se tipea (los clics se escuchan mejor)
-    duck = np.ones(N)
-    a, b = int(17.2 * SR), int(22.8 * SR)
+    dur = float(sys.argv[3]) if len(sys.argv) > 3 else max(e['t'] for e in events) + 5.0
+    n = int(dur * SR)
+    keys = [e['t'] for e in events if e['type'] in ('key', 'keySpace')]
+    wipe = next(e['t'] for e in events if e['type'] == 'whooshBig')
+    outro = next(e['t'] for e in events if e['type'] == 'hammerEnd')
+    music = build_music(dur, intro_end=wipe, outro_at=outro - 0.4)[:, :n]
+    sfx = build_sfx(events, dur)
+    # la musica baja un poco mientras se tipea
+    duck = np.ones(n)
+    a, b = int((keys[0] - 0.2) * SR), int((keys[-1] + 0.3) * SR)
     r = int(0.4 * SR)
-    duck[a - r:a] = np.linspace(1, 0.78, r)
-    duck[a:b] = 0.78
-    duck[b:b + r] = np.linspace(0.78, 1, r)
-    mix = 0.9 * music * duck + sfx
-    mix = np.tanh(mix * 1.3) / 1.3
+    duck[a - r:a] = np.linspace(1, 0.75, r)
+    duck[a:b] = 0.75
+    duck[b:b + r] = np.linspace(0.75, 1, r)
+    mix = music * duck + sfx
+    mix = np.tanh(mix * 1.2) / 1.2
     mix /= np.max(np.abs(mix)) + 1e-9
     mix *= 0.89
     wavfile.write(out, SR, (mix.T * 32767).astype(np.int16))
-    print('ok', out, mix.shape)
+    print('ok', out, mix.shape, 'dur', dur)
 
 
 if __name__ == '__main__':

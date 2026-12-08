@@ -11,7 +11,7 @@ const FPS = 30;
   const meta = await (async () => {
     const p = await b.newPage({ viewport: { width: 1080, height: 1920 } });
     await p.goto(URL); await p.evaluate(() => window.ready);
-    const m = await p.evaluate(() => ({ dur: window.T.dur, events: window.EVENTS }));
+    const m = await p.evaluate(() => ({ dur: window.DUR || window.T.dur, events: window.EVENTS }));
     await p.close(); return m;
   })();
   fs.writeFileSync(out + '/../events.json', JSON.stringify(meta.events));
