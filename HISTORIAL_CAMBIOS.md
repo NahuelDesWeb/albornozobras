@@ -60,9 +60,11 @@
 **Aprobación:** Nahuel, 21/12/2026 08:12 ART (cambio y publicación en producción).
 **Rama:** `seo-titulos-2026-12-21`, creada desde `sync-en-vivo-2026-12-21`. Se agrega también `README.md` con el flujo de trabajo (GitHub como fuente de verdad).
 
-## 2026-12-21 ART — Baños: imagen para Google/redes · Baños y cocinas: bloque de reseñas de la portada — pendiente de aprobación para producción
+## 2026-12-21 ART — Baños: imagen para Google/redes · Baños y cocinas: bloque de reseñas de la portada — publicado en producción
 **Aprobación:** Nahuel, 21/12/2026 08:22 ART, solo hasta vista previa (revisa antes de publicar). Ajuste de reseñas indicado a las 08:24 ART: copiar el bloque de reseñas que ya tiene la portada.
-**Rama:** `banos-imagen-resenas-2026-12-21`, creada desde `main` (`ca5c6e6`). No se publicó en producción ni se unió a `main`.
+**Publicación:** Nahuel aprobó publicar exactamente lo que estaba en la vista previa, con nombres completos, el 21/12/2026 a las 11:09 ART. Se publicó en producción el deploy de Netlify `6b293368e64267313264a162` (21/12/2026 11:10 ART), con los mismos archivos que la vista previa `6b290cd6b2a3dc24c4d8c363`. Deploy anterior en producción: `6b290b86c6b51a574426e074`.
+**Verificación en vivo:** bloque de reseñas justo después del hero en `/reformas-de-banos/` y `/remodelacion-de-cocinas/`, con las 3 tarjetas visibles en móvil (390) y escritorio (1366); og:image de baños apunta a `/og-reformas-de-banos-antes-despues-1200x630.jpg` (responde 200); la portada no cambió; sin errores de consola; los 183 archivos publicados coinciden byte a byte (SHA1) con el repo.
+**Rama:** `banos-imagen-resenas-2026-12-21`, creada desde `main` (`ca5c6e6`). Después de publicar se unió a `main`.
 
 **1. Imagen para Google y redes de `/reformas-de-banos/`**
 - Nueva imagen `/og-reformas-de-banos-antes-despues-1200x630.jpg` (1200x630, ~164 KB): foto real "antes" (`bano-antiguo-antes-reforma-caba.webp`) a la izquierda con etiqueta "Antes", foto real "después" (`bano-moderno-despues-reforma-caba.webp`) a la derecha con etiqueta "Después", franja inferior azul marino (#0C2140, tomado de la imagen OG actual) con "Reformas de baños en CABA · Antes y después", línea naranja (#FF5E13) y logo AlbornozObras como marca de agua abajo a la derecha.
