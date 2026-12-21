@@ -42,3 +42,20 @@
 - No se borró ningún archivo. Quedan en el repo 4 archivos que no están publicados: `HISTORIAL_CAMBIOS.md`, `_astro/FAQ.BNvd3lvX.js`, `_astro/Navbar.CqpAPvcz.js` y `videos/readme.md`.
 - **Sin cambios de contenido:** los archivos quedan byte a byte iguales a lo publicado. Se verificó contra la lista de archivos del deploy de Netlify (184 archivos, mismo SHA1).
 - `main` y `cloudflare-migration` no se tocaron. No se publicó nada.
+
+## 2026-12-21 ART — Títulos y descripciones SEO de las 3 páginas (aprobado por Nahuel el 21/12 a las 08:12 ART)
+**Qué cambió** (en cada página: `<title>`, meta description, og:title/og:description y twitter:title/twitter:description; nada más):
+
+| Página | Campo | Antes | Después |
+|---|---|---|---|
+| Portada (`/`) | Título | Reformas de Baños y Cocinas en CABA \| AlbornozObras | AlbornozObras \| Reformas en CABA con Presupuesto Escrito |
+| Portada (`/`) | Descripción | Remodelamos baños y cocinas en CABA. Instalaciones, revestimientos y muebles a medida. Presupuesto sin cargo y trato directo. Pedí tu visita. | Reformamos baños y cocinas en CABA con equipo propio y trato directo con quien hace la obra. Visita y presupuesto sin cargo. Escribinos. |
+| Baños (`/reformas-de-banos/`) | Título | Reformas de Baños en CABA \| AlbornozObras | Reforma de Baño en CABA Sin Sorpresas \| AlbornozObras |
+| Baños (`/reformas-de-banos/`) | Descripción | Reformas y remodelación de baños en CABA, de punta a punta. Visita a domicilio y presupuesto detallado sin cargo. Trato directo con quien hace la obra. | Presupuesto detallado por escrito, sin costos ocultos y el responsable siempre en obra. Renovamos tu baño de punta a punta en CABA. |
+| Cocinas (`/remodelacion-de-cocinas/`) | Título | Remodelación de Cocinas en CABA \| AlbornozObras | Remodelación de Cocina en CABA Sin Sorpresas \| Albornoz |
+| Cocinas (`/remodelacion-de-cocinas/`) | Descripción | Remodelación de cocinas y muebles a medida en melamina en CABA. Visita y presupuesto detallado sin cargo. Trato directo y equipo fijo. | Cocina nueva con muebles a medida y presupuesto detallado por escrito, sin costos ocultos. Equipo propio y visita sin cargo en CABA. |
+
+**Por qué:** en Search Console, para las búsquedas de servicios (baños y cocinas) Google muestra la portada y no las páginas de servicio, y las apariciones tuvieron 0 clics. Los títulos nuevos de baños y cocinas apuntan al miedo a los sobrecostos ("Sin Sorpresas", presupuesto por escrito, sin costos ocultos). Se verificaron los largos para que no se corten en los resultados de Google.
+**JSON-LD:** sin cambios, porque ningún campo name/description repetía exactamente el título o la descripción anterior.
+**Aprobación:** Nahuel, 21/12/2026 08:12 ART (cambio y publicación en producción).
+**Rama:** `seo-titulos-2026-12-21`, creada desde `sync-en-vivo-2026-12-21`. Se agrega también `README.md` con el flujo de trabajo (GitHub como fuente de verdad).
