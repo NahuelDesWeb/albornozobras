@@ -59,3 +59,29 @@
 **JSON-LD:** sin cambios, porque ningún campo name/description repetía exactamente el título o la descripción anterior.
 **Aprobación:** Nahuel, 21/12/2026 08:12 ART (cambio y publicación en producción).
 **Rama:** `seo-titulos-2026-12-21`, creada desde `sync-en-vivo-2026-12-21`. Se agrega también `README.md` con el flujo de trabajo (GitHub como fuente de verdad).
+
+## 2026-12-21 ART — Baños: imagen para Google/redes · Baños y cocinas: bloque de reseñas de la portada — pendiente de aprobación para producción
+**Aprobación:** Nahuel, 21/12/2026 08:22 ART, solo hasta vista previa (revisa antes de publicar). Ajuste de reseñas indicado a las 08:24 ART: copiar el bloque de reseñas que ya tiene la portada.
+**Rama:** `banos-imagen-resenas-2026-12-21`, creada desde `main` (`ca5c6e6`). No se publicó en producción ni se unió a `main`.
+
+**1. Imagen para Google y redes de `/reformas-de-banos/`**
+- Nueva imagen `/og-reformas-de-banos-antes-despues-1200x630.jpg` (1200x630, ~164 KB): foto real "antes" (`bano-antiguo-antes-reforma-caba.webp`) a la izquierda con etiqueta "Antes", foto real "después" (`bano-moderno-despues-reforma-caba.webp`) a la derecha con etiqueta "Después", franja inferior azul marino (#0C2140, tomado de la imagen OG actual) con "Reformas de baños en CABA · Antes y después", línea naranja (#FF5E13) y logo AlbornozObras como marca de agua abajo a la derecha.
+
+| Elemento | Antes | Después |
+|---|---|---|
+| og:image y og:image:secure_url | /og-albornozobras-1200x630.jpg | /og-reformas-de-banos-antes-despues-1200x630.jpg |
+| twitter:image | /og-albornozobras-1200x630.jpg | /og-reformas-de-banos-antes-despues-1200x630.jpg |
+| og:image:alt y twitter:image:alt | Reformas de baños en CABA | Antes y después de una reforma de baño en CABA |
+| og:image:width / height | 1200 / 630 | 1200 / 630 (sin cambio) |
+| JSON-LD (Service) | sin campo `image` | `image`: /og-reformas-de-banos-antes-despues-1200x630.jpg |
+
+- No se agregó preload: la página precarga la imagen de fondo del hero (`/obras/bano-caba-fondo-v2-960.webp`), no las fotos de antes y después.
+- La portada y la página de cocinas mantienen su og:image.
+
+**2. Reseñas en `/reformas-de-banos/` y `/remodelacion-de-cocinas/`**
+- Antes: ninguna de las dos páginas tenía reseñas.
+- Después: se insertó, tal cual, el bloque "Lo que dicen nuestros clientes" de la portada (mismas 3 reseñas reales de Google: Pedro, Lucas y Julián, 5 estrellas, mismo carrusel y enlace "Ver todas las reseñas en Google"), justo después de la sección principal (hero) y antes de la primera sección de contenido.
+- Para que el bloque funcione se copiaron también, tal cual, los 2 scripts de la portada que usa: el del carrusel y el de la animación de aparición. El CSS del carrusel ya estaba en las dos páginas, idéntico al de la portada. No se agregaron estilos nuevos.
+- El id `testimonial-grid` no existía en estas páginas, así que no hay ids duplicados.
+- Sin datos estructurados de reseñas (AggregateRating/Review).
+- No cambió el orden de las secciones existentes, ni estilos, colores, fuentes o diseño.
