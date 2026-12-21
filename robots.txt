@@ -1,3 +1,6 @@
 User-agent: *
 Allow: /
+
 Sitemap: https://albornozobras.com.ar/sitemap-index.xml
+Sitemap: https://albornozobras.com.ar/sitemap.xml
+Sitemap: https://albornozobras.com.ar/sitemap-imagenes.xml

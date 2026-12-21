@@ -31,3 +31,14 @@
 **Verificación previa:** probado en staging `albornozobras.netlify.app` con OK visual del cliente.
 **Verificación en vivo:** GTM nuevo presente, 9 secciones, sin restos de tracking.
 **Pendiente del cliente en GTM:** apretar Enviar/Publicar el contenedor (aunque esté vacío) para activarlo.
+
+## 2026-12-21 ART — Sincronización con el sitio publicado en vivo (sin cambios de contenido)
+**Qué se hizo:**
+- Se descargó el sitio en vivo https://albornozobras.com.ar (hosting Netlify, sitio `lucent-squirrel-005605`, deploy publicado `6b1ee695578c1ec2e0ae90bd` del 13/12/2026) y se guardó en esta rama `sync-en-vivo-2026-12-21`, creada desde `cloudflare-migration`.
+- Motivo: GitHub estaba desactualizado. Ninguna rama tenía las páginas `/reformas-de-banos/` y `/remodelacion-de-cocinas/`, que sí están publicadas. Si alguien publicaba desde GitHub, esas páginas desaparecían.
+- Páginas publicadas hoy: portada (`/`), `/reformas-de-banos/`, `/remodelacion-de-cocinas/`, `/privacidad/`, `/terminos/` y `404.html`.
+- Se agregaron 73 archivos que estaban en vivo y faltaban en GitHub (las 2 páginas de servicio, fuentes, íconos, imágenes optimizadas, videos de `/obras/`, scripts de medición, `_redirects`, etc.) y se actualizaron 10 archivos al contenido publicado (`index.html`, `404.html`, `privacidad/`, `terminos/`, `llms.txt`, `robots.txt`, `sitemap.xml`, `sitemap-0.xml`, `_headers`, `pintor-profesional-edificios-buenos-aires.webp`).
+- `_headers` y `_redirects` no se pueden descargar desde la web (dan 404). Se tomaron del respaldo de Drive `respaldo-v4-antes-texto-seo.zip` (13/12/2026), verificando que su SHA1 coincide con el del deploy publicado en Netlify.
+- No se borró ningún archivo. Quedan en el repo 4 archivos que no están publicados: `HISTORIAL_CAMBIOS.md`, `_astro/FAQ.BNvd3lvX.js`, `_astro/Navbar.CqpAPvcz.js` y `videos/readme.md`.
+- **Sin cambios de contenido:** los archivos quedan byte a byte iguales a lo publicado. Se verificó contra la lista de archivos del deploy de Netlify (184 archivos, mismo SHA1).
+- `main` y `cloudflare-migration` no se tocaron. No se publicó nada.
